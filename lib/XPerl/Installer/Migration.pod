@@ -4,7 +4,7 @@ XPerl::Installer::Migration - Feature checks and migration guidance for repairs
 
 =head1 USING THIS GUIDE
 
-Guide revision: 3. The installer retains a copy and its SHA-256 digest with
+Guide revision: 4. The installer retains a copy and its SHA-256 digest with
 each repair request, including requests sent to custom commands without a
 ports registry. Read the failure log, this guide, applicable registry recipes
 and the installed interpreter's documentation before changing the source.
@@ -154,10 +154,23 @@ Timeout and cancellation can leave accepted output buffered. Resume flush or
 finish without resubmitting accepted input. Starting finish prevents new
 native writes even when a scheduler subsequently cancels the wait.
 
-Normal C<close> remains synchronous. C<close_async> drains and finalizes first;
-its final descriptor close is synchronous too. It rejects enabled nonzero
+When C<XPerl::Async::IO-E<gt>can('close_now')> is available, C<close> returns
+a graceful-close task and C<close_now> supplies immediate cleanup. Earlier
+prototypes used synchronous C<close>. C<close_async> remains the graceful
+operation across these prototypes; do not infer its behavior from the name
+C<close> alone. Graceful close drains and finalizes first, and its final
+descriptor close on sockets and pipes is synchronous. It rejects enabled nonzero
 C<SO_LINGER> rather than waiting inside that final close or changing options.
 Descriptor aliases must preserve mode and policy while an operation is pending.
+
+Newer facades also provide C<getc>, C<readline>, C<slurp>, C<print> and C<say>.
+Check their availability before using them in a repair. Record reads capture
+C<$/> and keep unreturned prefixes in the handle's internal buffering layer,
+including after timeout or cancellation. Ordinary synchronous reads can
+consume that retained prefix. Output methods take an array reference of
+values followed by the optional timeout, and capture formatting and output
+separators before their task starts. These methods remove the need for
+application-level codec or partial-record workarounds on supported stacks.
 
 TLS consumes encrypted transport bytes and has its own buffering and shutdown
 protocol. Do not reinterpret a TLS object as a qualified PerlIO layer or
