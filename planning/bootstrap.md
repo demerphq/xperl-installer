@@ -16,6 +16,9 @@ git clone https://github.com/demerphq/xperl-cpan-ports.git xperl-cpan-ports
 git clone https://github.com/demerphq/perl_core_skillz.git perl_core_skillz
 git clone https://github.com/demerphq/git-compose-commit.git git-compose-commit
 cp xperl-installer/planning/perldev-AGENTS.md AGENTS.md
+printf '# Workspace instructions\n\n@AGENTS.md\n' > CLAUDE.md
+mkdir -p xperl/.claude && ln -s ../.agents/skills xperl/.claude/skills
+echo /.claude/skills >> xperl/.git/info/exclude
 mkdir -p tmp .ccache
 export CCACHE_DIR="$PWD/.ccache"
 ```

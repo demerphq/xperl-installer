@@ -60,8 +60,32 @@ Work on a named branch. Coordinate ownership of shared files before editing
 so parallel work does not overwrite another person's changes. In this
 collaboration, Yves owns Task::Kensho and its dependencies.
 
-Use `git-compose-commit` to compose commits: a concrete subject of at most
-72 columns and a body explaining the outcome, implementation, and tests. If
-that command is unavailable, ask Yves for it rather than silently switching
-to `git commit -m`. Do not commit generated build products, caches, or
-credentials. Verify the intended remote branch before pushing.
+Use `git-compose-commit` to compose commits. Write a concrete subject of at
+most 72 columns. Start the body with why the change is needed. The reviewer
+has the diff, so supply the context and reasoning it cannot show rather than
+narrating the edits. Leave routine validation results and test counts out of
+commit messages. If that command is unavailable, ask Yves for it rather than
+silently switching to `git commit -m`. Do not commit generated build
+products, caches, or credentials. Verify the intended remote branch before
+pushing.
+
+## Agent handoffs
+
+Work moves between Codex, Claude and people. A handoff names the worktree,
+branch and HEAD, and says whether the tree is clean and whether anything was
+pushed. It points to the work report, gives each validation result with its
+revision, configuration and scope, and names the known failures. It lists
+the remaining steps in order and any uncommitted files to preserve. The
+receiving agent checks these claims against the repositories before acting.
+
+## Claude Code
+
+Claude Code reads `CLAUDE.md` rather than `AGENTS.md`. The bootstrap guide
+creates `perldev/CLAUDE.md`, which imports this file with an `@AGENTS.md`
+line. `xperl/CLAUDE.md` already imports `xperl/AGENTS.md`.
+
+Claude Code finds skills only in `.claude/skills/`, searching no higher than
+the repository or worktree root. The bootstrap guide links
+`xperl/.claude/skills` to `../.agents/skills` and hides the link through
+Git's exclude file. A worktree without its own link uses the main checkout's
+skills, so add the same link after creating a worktree.
