@@ -4,7 +4,7 @@ XPerl::Installer::Migration - Feature checks and migration guidance for repairs
 
 =head1 USING THIS GUIDE
 
-Guide revision: 1. The installer retains a copy and its SHA-256 digest with
+Guide revision: 2. The installer retains a copy and its SHA-256 digest with
 each repair request, including requests sent to custom commands without a
 ports registry. Read the failure log, this guide, applicable registry recipes
 and the installed interpreter's documentation before changing the source.
@@ -135,11 +135,24 @@ accounting for C<transferred> even on error, and registration of the returned
 descriptor and event mask. Retry the same operation after that event.
 Remove readiness registrations and release operation ownership on every exit.
 
-C<XPerl::IO> uses byte counts. With an encoding layer, these are internal
-UTF-8 bytes, not Perl characters or external encoded bytes. Timeout and
-cancellation can leave accepted output buffered. Resume flush or finish
-without resubmitting accepted input. Starting finish prevents new native
-writes even when a scheduler subsequently cancels the wait.
+C<XPerl::IO> follows the handle's string semantics. Text handles accept and
+return Perl characters and count characters; binary handles use bytes.
+Layer buffering and decoding belong inside the operation, so ordinary text
+callers do not add Encode calls around an encoding handle. The explicit
+C<read_bytes>, C<write_bytes> and C<write_all_bytes> operations retain the
+native byte contract for protocol adapters. Do not mix byte and text access
+inside an unfinished character.
+
+C<PerlIO_nbio_read_sv> provides the native scalar-read bridge, preserving
+character boundaries and logical progress under its lifetime guard. Check
+for this API independently of the earlier byte interface. A participating
+UTF-8 layer needs retry-safe unread buffering for an inspected incomplete
+suffix. Its output buffering must accept complete supplied characters at
+buffer boundaries, allowing text writes to report resumable character offsets.
+
+Timeout and cancellation can leave accepted output buffered. Resume flush or
+finish without resubmitting accepted input. Starting finish prevents new
+native writes even when a scheduler subsequently cancels the wait.
 
 Normal C<close> remains synchronous. C<close_async> drains and finalizes first;
 its final descriptor close is synchronous too. It rejects enabled nonzero
@@ -158,25 +171,23 @@ This example requires an XPerl installation containing the native layered
 adapter. Both tasks run on the same thread. The reader runs while the writer
 waits for pipe capacity. XPerl::IO enables nonblocking mode and owns its
 readiness registrations. The writer emits external CRLF; the reader
-normalizes it back to newline. Decode only after collecting the returned
-UTF-8 bytes because individual reads can split a code point.
+normalizes it back to newline. Both callers use character strings directly;
+the encoding layers perform all conversion.
 
     use v5.40;
     use utf8;
     use async;
     use XPerl::IO;
-    use Encode qw(encode decode FB_CROAK);
     no warnings 'experimental::builtin';
 
     pipe(my $reader, my $writer) or die "pipe: $!";
     binmode($_, ':raw:crlf:encoding(UTF-8)') or die "layers: $!"
         for ($reader, $writer);
     my $text = "Price: \x{20ac}10\n" x 20000;
-    my $bytes = encode('UTF-8', $text);
 
     my $main = async sub () {
         my $send = (async sub () {
-            await XPerl::IO->write_all($writer, $bytes, 5);
+            await XPerl::IO->write_all($writer, $text, 5);
             await XPerl::IO->close_async($writer, 5);
         })->();
 
@@ -186,7 +197,7 @@ UTF-8 bytes because individual reads can split a code point.
         }
         await $send;
         await XPerl::IO->close_async($reader, 5);
-        return decode('UTF-8', $received, FB_CROAK);
+        return $received;
     };
 
     my $result = run($main->());

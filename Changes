@@ -1,4 +1,8 @@
 Unreleased
+    Clarify logical text semantics and the native scalar-read bridge in
+    migration guide revision 2. Show layered async text IO without Encode
+    calls in application code, and reserve explicit byte methods for
+    protocol adapters.
     Supply a retained, digested migration guide to every repair command,
     including custom agents without a registry. Explain feature detection,
     nonblocking PerlIO audits, async consumers, callback ownership and
