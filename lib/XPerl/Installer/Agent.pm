@@ -106,7 +106,7 @@ PERL_RC_STACK, longdouble and quadmath. Do not claim validation on a build
 you have not tested. Use the installed interpreter named in the request.
 
 For PerlIO or async code, read the installed perliol, perlapi, perlasync and
-XPerl::IO documentation where available. Compile and link feature probes
+XPerl::Async::IO documentation where available. Compile and link feature probes
 against that interpreter's headers and libraries. A version number, layer
 name, copied vtable, successful installation or passing synchronous tests
 does not establish native nonblocking eligibility. Preserve partial input

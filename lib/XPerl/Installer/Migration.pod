@@ -4,7 +4,7 @@ XPerl::Installer::Migration - Feature checks and migration guidance for repairs
 
 =head1 USING THIS GUIDE
 
-Guide revision: 2. The installer retains a copy and its SHA-256 digest with
+Guide revision: 3. The installer retains a copy and its SHA-256 digest with
 each repair request, including requests sent to custom commands without a
 ports registry. Read the failure log, this guide, applicable registry recipes
 and the installed interpreter's documentation before changing the source.
@@ -135,7 +135,7 @@ accounting for C<transferred> even on error, and registration of the returned
 descriptor and event mask. Retry the same operation after that event.
 Remove readiness registrations and release operation ownership on every exit.
 
-C<XPerl::IO> follows the handle's string semantics. Text handles accept and
+C<XPerl::Async::IO> follows the handle's string semantics. Text handles accept and
 return Perl characters and count characters; binary handles use bytes.
 Layer buffering and decoding belong inside the operation, so ordinary text
 callers do not add Encode calls around an encoding handle. The explicit
@@ -169,16 +169,13 @@ socket shutdown and descriptor close as distinct operations.
 
 This example requires an XPerl installation containing the native layered
 adapter. Both tasks run on the same thread. The reader runs while the writer
-waits for pipe capacity. XPerl::IO enables nonblocking mode and owns its
+waits for pipe capacity. XPerl::Async::IO enables nonblocking mode and owns its
 readiness registrations. The writer emits external CRLF; the reader
 normalizes it back to newline. Both callers use character strings directly;
 the encoding layers perform all conversion.
 
-    use v5.40;
-    use utf8;
-    use async;
-    use XPerl::IO;
-    no warnings 'experimental::builtin';
+    use xperl;
+    use XPerl::Async::IO;
 
     pipe(my $reader, my $writer) or die "pipe: $!";
     binmode($_, ':raw:crlf:encoding(UTF-8)') or die "layers: $!"
@@ -187,16 +184,16 @@ the encoding layers perform all conversion.
 
     my $main = async sub () {
         my $send = (async sub () {
-            await XPerl::IO->write_all($writer, $text, 5);
-            await XPerl::IO->close_async($writer, 5);
+            await XPerl::Async::IO->write_all($writer, $text, 5);
+            await XPerl::Async::IO->close_async($writer, 5);
         })->();
 
         my $received = '';
-        while (length(my $part = await XPerl::IO->read($reader, 4096, 5))) {
+        while (length(my $part = await XPerl::Async::IO->read($reader, 4096, 5))) {
             $received .= $part;
         }
         await $send;
-        await XPerl::IO->close_async($reader, 5);
+        await XPerl::Async::IO->close_async($reader, 5);
         return $received;
     };
 

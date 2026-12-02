@@ -1,4 +1,7 @@
 Unreleased
+    Use XPerl::Async::IO and its adapter namespaces in repair guidance and
+    the layered text example. Advance the retained migration guide to
+    revision 3 and show the example with use xperl.
     Clarify logical text semantics and the native scalar-read bridge in
     migration guide revision 2. Show layered async text IO without Encode
     calls in application code, and reserve explicit byte methods for
