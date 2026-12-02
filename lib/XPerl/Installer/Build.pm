@@ -498,6 +498,17 @@ sub install ($self, $release, %options) {
                                                         ".xperl-repair-$attempt-response.json");
                 my $research_path = File::Spec->catfile($source,
                     ".xperl-repair-$attempt-upstream.json");
+                # Retain the guidance used for this attempt outside the CPAN
+                # source, so it cannot enter the proposed distribution patch.
+                my $guide_path = File::Spec->catfile($work,
+                    "migration-guide-$attempt.pod");
+                copy(XPerl::Installer::Agent->migration_guide, $guide_path)
+                    or die "cannot copy migration guide to $guide_path: $!\n";
+                open my $guide_file, '<:raw', $guide_path
+                    or die "cannot read migration guide $guide_path: $!\n";
+                my $guide_digest = Digest::SHA->new(256)
+                    ->addfile($guide_file)->hexdigest;
+                close $guide_file or die "cannot close migration guide $guide_path: $!\n";
                 my @known_patches;
                 if ($self->{registry}) {
                     my $number = 0;
@@ -539,6 +550,10 @@ sub install ($self, $release, %options) {
                     cpan_testers => XPerl::Installer::Upstream->testers($release),
                     upstream_research_path => $research_path,
                     recipes => \@recipes,
+                    migration_guide => {
+                        path => $guide_path,
+                        sha256 => $guide_digest,
+                    },
                     guidance => 'Repair demonstrated XPerl or PERL_RC_STACK '
                         . 'defects, even if ordinary RC-stack Perl fails too. '
                         . 'Triage unexplained or remaining failures using '

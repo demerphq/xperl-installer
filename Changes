@@ -1,4 +1,8 @@
 Unreleased
+    Supply a retained, digested migration guide to every repair command,
+    including custom agents without a registry. Explain feature detection,
+    nonblocking PerlIO audits, async consumers, callback ownership and
+    structured failures, with a staged module/platform validation plan.
     Keep the per-user repair lock and rate file in ~/.xperl/repair/ (mode
     0700) instead of the shared temporary directory, and open both without
     following symlinks, refusing anything but a regular file owned by the

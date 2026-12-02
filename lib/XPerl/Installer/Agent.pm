@@ -5,8 +5,18 @@ use warnings;
 use feature qw(dispatch_on signatures);
 use Config;
 use Cwd qw(abs_path);
+use File::Basename qw(dirname);
 use File::Spec;
 use JSON::PP;
+
+my $migration_guide = File::Spec->catfile(dirname(abs_path(__FILE__)),
+                                       'Migration.pod');
+
+sub migration_guide ($class) {
+    die "installer migration guide is missing: $migration_guide\n"
+        unless -f $migration_guide;
+    return $migration_guide;
+}
 
 # Profiles are plain data so a saved installation can resume without its
 # original TOML file. Legacy command profiles keep their existing protocol.
@@ -83,6 +93,10 @@ sub prompt ($class, $request_path) {
 Repair this CPAN distribution for XPerl. Read the JSON repair request at
 $path. It identifies the source, installed interpreter, build profile,
 failed command and log, existing patches, and migration recipes.
+Read migration_guide.path as well. This is the installer's bundled migration
+reference, with its digest recorded in migration_guide.sha256. It describes
+feature checks and migration requirements, not proof that the installed
+interpreter supports every feature discussed.
 
 Investigate the actual failure. Read the supplied recipes and patches before
 editing. Preserve previous fixes in one consolidated patch against the
@@ -90,6 +104,19 @@ original release. Preserve ordinary Perl compatibility where possible,
 using XPERL_VERSION for conditional XS changes. Consider threads, debugging,
 PERL_RC_STACK, longdouble and quadmath. Do not claim validation on a build
 you have not tested. Use the installed interpreter named in the request.
+
+For PerlIO or async code, read the installed perliol, perlapi, perlasync and
+XPerl::IO documentation where available. Compile and link feature probes
+against that interpreter's headers and libraries. A version number, layer
+name, copied vtable, successful installation or passing synchronous tests
+does not establish native nonblocking eligibility. Preserve partial input
+and output, actual wait direction, callback lifetimes and resumable finish.
+Do not silently remove layers, bypass transforms with sysread/syswrite,
+register an unaudited layer, or add experimental async integration to fix
+an unrelated installation failure. Preserve existing synchronous APIs.
+If the installed interpreter lacks an API required by the proposed repair,
+report a manual_step handoff instead of changing interpreters or claiming
+support. Keep broader feature adoption as a separate requested change.
 
 Fix a demonstrated XPerl or PERL_RC_STACK incompatibility first, including
 when ordinary Perl with the RC stack has the same defect. Rebuild and retest.
@@ -191,6 +218,8 @@ XPerl::Installer::Agent - Built-in coding agent adapters
 C<profile> selects Codex, Claude Code, or a configured custom command.
 C<prepare> resolves a provider executable before installation starts.
 C<command> constructs an argument list using the shared repair prompt.
+C<migration_guide> locates the bundled L<XPerl::Installer::Migration>
+reference. The builder copies it beside each distribution's repair requests.
 The builder owns timeouts, logs, retries, testing and patch preservation.
 
 Install and authenticate the selected provider CLI separately. Credentials

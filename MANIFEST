@@ -13,6 +13,7 @@ lib/XPerl/Installer/Coverage.pm
 lib/XPerl/Installer/Deps.pm
 lib/XPerl/Installer/Fetch.pm
 lib/XPerl/Installer/Impact.pm
+lib/XPerl/Installer/Migration.pod
 lib/XPerl/Installer/Parallel.pm
 lib/XPerl/Installer/Platform.pm
 lib/XPerl/Installer/Ported.pm

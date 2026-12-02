@@ -295,6 +295,15 @@ is_deeply($evidence->{upstream_research}, [{
 open my $request_file, '<', $ENV{XPERL_REPAIR_MARKER} or die $!;
 my $request = JSON::PP->new->decode(do { local $/; <$request_file> });
 is($request->{failed_phase}, 'test', 'agent received failed phase');
+open my $guide_file, '<:raw', $request->{migration_guide}{path} or die $!;
+my $guide = do { local $/; <$guide_file> };
+close $guide_file or die $!;
+is(sha256_hex($guide), $request->{migration_guide}{sha256},
+   'repair request identifies the exact retained migration guide');
+unlike($request->{migration_guide}{path}, qr/\A\Q$request->{source}\E\//,
+       'installer guidance stays outside the distribution source');
+like($guide, qr/PerlIO_define_nbio_layer/,
+     'custom repair commands receive the IO layer migration contract');
 is($request->{upstream}{repository}{url},
    'https://example.org/Example-Fixable.git',
    'agent receives the upstream repository from release metadata');

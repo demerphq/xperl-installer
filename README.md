@@ -459,6 +459,16 @@ its consolidated repair and check whether the result is valid for other builds.
 `known_patches` supplies copies from all recorded releases of the same author
 and distribution as context, with their release and patch-set identities.
 An older patch is guidance; it is not necessarily applicable to this release.
+Every repair request also supplies `migration_guide.path` and
+`migration_guide.sha256`: a retained copy of the bundled
+[migration guide](lib/XPerl/Installer/Migration.pod), outside the distribution
+source. Built-in and custom agents receive it even without a registry. It
+explains feature detection, IO-layer migration, async consumers, callback
+ownership, structured failures and a staged third-party validation plan.
+This is guidance for an iterative repair, not evidence that the installed
+interpreter contains every API described. Optional feature adoption remains
+a separate task; successful installs do not automatically run an agent or
+gain async-layer support.
 `guidance` tells provider wrappers to stop an unproductive debug/change loop
 and return an honest handoff to the human.
 The repair program may inspect and change any available checkout needed to

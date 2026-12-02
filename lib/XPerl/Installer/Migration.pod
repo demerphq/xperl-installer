@@ -1,0 +1,293 @@
+=head1 NAME
+
+XPerl::Installer::Migration - Feature checks and migration guidance for repairs
+
+=head1 USING THIS GUIDE
+
+Guide revision: 1. The installer retains a copy and its SHA-256 digest with
+each repair request, including requests sent to custom commands without a
+ports registry. Read the failure log, this guide, applicable registry recipes
+and the installed interpreter's documentation before changing the source.
+
+This guide covers features that may be experimental or absent from the
+installed interpreter. A repair request names the interpreter actually used
+for builds. Its version string alone does not establish feature availability.
+Use its headers, libraries, modules and documentation. Compile and link a
+small API probe when XS support is required. Do not mix headers from a core
+checkout with the installed runtime, or substitute a built interpreter to
+make an installation pass.
+
+Repair demonstrated incompatibilities, rebuild, and inspect the next failure.
+Retain previous fixes and ordinary Perl compatibility where practical.
+Feature adoption needs its own requested scope and behavioral tests. A
+package that installs successfully does not need an automatic async rewrite.
+Report missing interpreter APIs or necessary core changes through the
+existing C<needs_user_action> response with kind C<manual_step>.
+
+=head1 PERLIO PROVIDERS
+
+Read L<perliol/Experimental nonblocking operations> and the installed
+L<perlapi> entries for C<PerlIO_define_nbio_layer>,
+C<PerlIO_nbio_capabilities> and C<PerlIO_nbio_finish>. On older installations
+these entries and APIs may be absent. C<PERLIO_NBIO_MAX> can guard code using
+the experimental header interface, but compile/link checks must establish
+that the required functions exist. Preserve a synchronous build when this
+optional interface is absent. C<XPERL_VERSION> identifies the project, not
+the presence of a particular experimental API.
+
+=head2 Audit before registering
+
+Registration uses the exact C<PerlIO_funcs> address and an instance query.
+The vtable layout is unchanged. A copied table, familiar layer name or
+inherited buffering callback does not qualify a layer. Keep the table and
+query valid throughout the interpreter lifetime, including clones.
+
+The query returns a union of C<PERLIO_NBIO_READ>, C<PERLIO_NBIO_WRITE> and
+C<PERLIO_NBIO_FINISH>, or zero. It must not transfer data, change state, run
+Perl callbacks or wait. Recheck instance properties such as codec methods,
+buffering mode and unread duplex input. The core intersects all layer queries
+and validates the descriptor independently. Advertising one direction does
+not establish another.
+
+Before enabling an operation, establish these properties:
+
+=over 4
+
+=item *
+
+C<EAGAIN> and C<EWOULDBLOCK> preserve pending state without setting a sticky
+error. Retain the actual transport wait direction, including a read that
+must wait for pending output. The current native contract represents a
+descriptor and a read/write event mask. Layers requiring other completion
+sources need a separate design, not an invented descriptor.
+
+=item *
+
+Writes report accepted input bytes. Keep transformed output separately from
+unconsumed input, with an offset for the external suffix not accepted below.
+Retry the suffix without encoding or compressing accepted input again. A
+permanent failure can accompany progress. Zero downstream progress without
+an error must terminate the attempt instead of spinning.
+
+=item *
+
+Reads retain incomplete units across waits. Only actual EOF applies the final
+decoder policy. A successful buffered C<Fill> exposes consumable data to the
+upper layer. Successful refill followed by zero available bytes can make an
+upper buffer or decoder mistake pending input for EOF.
+
+=item *
+
+Buffers and transform expansion stay bounded. Calls make finite progress
+without waiting internally for the entire requested input. Do not overwrite
+unread input when a shared duplex stream changes direction.
+
+=item *
+
+Warning and signal handlers can throw, close the handle or alter descriptor
+mode. Pin SV arguments across Perl callbacks and revalidate the layer and its
+buffers afterward. The native guard retains cleared layer structures during
+an attempt; it does not preserve freed buffers or transfer SV ownership for
+the extension. Preserve the allocation pointer across callback-capable IO.
+
+=item *
+
+Register C<FINISH> only when the C<Flush> callback implements final input while
+C<PerlIONbioFinishing(f)> is true. Emit codec/compression trailers exactly once,
+retain partial trailers across waits, and report success only after all final
+input is consumed and output is drained. Ordinary flush may retain an
+incomplete unit. Finish is irreversible and finalizes layers from top to bottom.
+It neither closes the descriptor nor performs a socket half-shutdown.
+
+=back
+
+The currently audited native scope is nonblocking Unix pipes and stream
+sockets with C<:unix>, C<:perlio>, byte C<:crlf> and qualified native UTF-8
+encoding layers. For combined translation use C<:crlf:encoding(UTF-8)>.
+Other codecs, C<:stdio>, C<:via>, scalar handles and custom layers remain
+unsupported until independently audited. Do not register a whole family
+based on a successful member. Perl-level C<:via> implementations need a
+core bridge contract before individual classes can opt in safely.
+
+=head2 Required behavioral evidence
+
+Use a controlled lower layer to force short writes, would-block, zero
+progress and permanent errors after a prefix. Supplement pipe/socketpair
+tests with deterministic control over exactly where a transformed unit stops.
+Test buffered reads without descriptor readiness, every split point in a
+multibyte unit or trailer, EOF policy, repeat finish, cancellation and timeout
+followed by resumption, reentry, exceptions, callback close, duplex direction
+changes, and descriptor-mode changes. Test cloning and duplication separately:
+inheriting a registration does not copy pending stream state.
+
+Compare exact output bytes and accepted input offsets. Record unsupported
+cases as unsupported; do not strip the layer to obtain success. Run threaded
+and sanitizer builds as appropriate. For leak checks use
+C<PERL_DESTRUCT_LEVEL=2> and an untraced process. Distinguish application,
+extension and native-library allocations using matching controls.
+
+=head1 ASYNC CONSUMERS AND TLS
+
+An event loop that uses C<sysread>/C<syswrite> bypasses PerlIO transforms and
+read-ahead. Adding C<O_NONBLOCK> does not make such a consumer layer-aware.
+A requested integration needs a bounded native attempt before waiting,
+accounting for C<transferred> even on error, and registration of the returned
+descriptor and event mask. Retry the same operation after that event.
+Remove readiness registrations and release operation ownership on every exit.
+
+C<XPerl::IO> uses byte counts. With an encoding layer, these are internal
+UTF-8 bytes, not Perl characters or external encoded bytes. Timeout and
+cancellation can leave accepted output buffered. Resume flush or finish
+without resubmitting accepted input. Starting finish prevents new native
+writes even when a scheduler subsequently cancels the wait.
+
+Normal C<close> remains synchronous. C<close_async> drains and finalizes first;
+its final descriptor close is synchronous too. It rejects enabled nonzero
+C<SO_LINGER> rather than waiting inside that final close or changing options.
+Descriptor aliases must preserve mode and policy while an operation is pending.
+
+TLS consumes encrypted transport bytes and has its own buffering and shutdown
+protocol. Do not reinterpret a TLS object as a qualified PerlIO layer or
+bypass pending plaintext/read-ahead during takeover. Exercise both read and
+write readiness dependencies. Keep compression finalization, TLS close_notify,
+socket shutdown and descriptor close as distinct operations.
+
+=head2 Example: concurrent IO through encoding and newline layers
+
+This example requires an XPerl installation containing the native layered
+adapter. Both tasks run on the same thread. The reader runs while the writer
+waits for pipe capacity. XPerl::IO enables nonblocking mode and owns its
+readiness registrations. The writer emits external CRLF; the reader
+normalizes it back to newline. Decode only after collecting the returned
+UTF-8 bytes because individual reads can split a code point.
+
+    use v5.40;
+    use utf8;
+    use async;
+    use XPerl::IO;
+    use Encode qw(encode decode FB_CROAK);
+    no warnings 'experimental::builtin';
+
+    pipe(my $reader, my $writer) or die "pipe: $!";
+    binmode($_, ':raw:crlf:encoding(UTF-8)') or die "layers: $!"
+        for ($reader, $writer);
+    my $text = "Price: \x{20ac}10\n" x 20000;
+    my $bytes = encode('UTF-8', $text);
+
+    my $main = async sub () {
+        my $send = (async sub () {
+            await XPerl::IO->write_all($writer, $bytes, 5);
+            await XPerl::IO->close_async($writer, 5);
+        })->();
+
+        my $received = '';
+        while (length(my $part = await XPerl::IO->read($reader, 4096, 5))) {
+            $received .= $part;
+        }
+        await $send;
+        await XPerl::IO->close_async($reader, 5);
+        return decode('UTF-8', $received, FB_CROAK);
+    };
+
+    my $result = run($main->());
+    die "round trip changed the text\n" unless $result eq $text;
+    say 'round trip OK';
+
+All input units are complete in this example. For a stateful transform,
+C<close_async> additionally runs its final-input policy before closing.
+A failed operation needs explicit error handling and ownership cleanup in
+production code. Never retry a failed write by blindly sending its entire
+original input again.
+
+=head1 OTHER XPERL CONSIDERATIONS
+
+For structured failures read L<XPerl::Exception> and L<XPerl::Diagnostic>.
+The exception is a wrapper that may contain several diagnostics. Match known
+conditions with C<find_diagnostic> or C<has_diagnostic>; do not infer a class
+or error solely from stringified exception text. At a framework-owned failure
+boundary inspect the canonical C<${^ERROR_OBJ}>. Preserve user-thrown objects,
+warning behavior and existing public exception contracts when repairing CPAN
+code. Registry recipes explain the relevant compatibility cases.
+
+Read L<perlasync> before changing suspension or cleanup. Blocking calls and
+Perl callbacks remain synchronous. An ordinary native callback boundary is
+not automatically safe for C<await>. Preserve exception state and ownership
+across callbacks, scheduler waits and cancellation. Do not replace these
+with string-only error handling or let an unrelated operation consume pending
+output. Use existing async and diagnostic framework APIs when implementing a
+requested XPerl adapter.
+
+For XS internals, reference-counted stacks and interpreter shutdown, apply
+the supplied registry recipes and installed L<perlxs>, L<perlguts> and
+L<perlapi>. Trace ownership instead of adding compensating refcounts by trial
+and error. Keep threads, multiplicity, RC-stack mode, allocator, debugging,
+numeric representation and shared-libperl differences in the evidence.
+Do not treat one build's success as validation of another.
+
+=head1 FOLLOW-UP VALIDATION PLAN
+
+The following are candidate audits, not an eligibility allowlist or claims
+that their current releases support the native interface. Resolve current
+archives through the installer; retain source digests, build identities and
+patches. Review upstream issues and source before repairs.
+
+=over 4
+
+=item 1. Layer providers
+
+Start with L<PerlIO::utf8_strict|https://metacpan.org/pod/PerlIO::utf8_strict>
+for an independent XS decoder, then
+L<PerlIO::gzip|https://metacpan.org/pod/PerlIO::gzip> for compression state
+and final trailers. Add
+L<PerlIO::via::gzip|https://metacpan.org/pod/PerlIO::via::gzip> as a
+Perl-level bridge design case. Use bundled C<PerlIO::via::QuotedPrint> as a
+small transform control; replacing a core-bundled module with a CPAN release
+is a separate choice. Audit Encode's UTF-16 and stateful decoders separately
+from native UTF-8. Preserve existing fallback policies at EOF and across waits.
+
+=item 2. Event-loop consumers
+
+Use L<IO::Async::Stream|https://metacpan.org/pod/IO::Async::Stream> and
+L<AnyEvent::Handle|https://metacpan.org/pod/AnyEvent::Handle> to examine
+descriptor IO, internal buffers, fairness and actual readiness directions.
+Their own suites establish ordinary module compatibility. Requested layer
+integration needs additional pipe/socketpair tests with real transforms.
+Keep each event loop's existing public APIs and scheduler ownership.
+
+=item 3. TLS and native dependencies
+
+Use L<IO::Socket::SSL|https://metacpan.org/pod/IO::Socket::SSL> and
+L<Net::SSLeay|https://metacpan.org/pod/Net::SSLeay> as transport and native
+lifetime controls. Record the OpenSSL version. Investigate DH-parameter
+allocation reports with a minimal reproducer and unchanged test controls;
+do not label them core or fixture leaks without ownership evidence.
+
+=item 4. Platforms and remaining layer families
+
+After the Unix controls, validate Linux and macOS with and without threads,
+and RC-stack builds separately. Windows requires a transport/readiness design
+and tests before eligibility: Unix nonblocking support cannot be enabled by
+removing a platform guard. Assess C<:stdio> buffering, scalar handles without
+a readiness descriptor, C<:via> callback boundaries and multiple completion
+sources independently. Record supported, unsupported and untested states
+explicitly. Do not advertise a new platform from successful compilation alone.
+
+=back
+
+Start a compatibility run with an installed XPerl containing the intended
+core changes, an isolated module prefix and a new work directory. For example,
+from the installer checkout, with C<xperl> set to that installed executable:
+
+    "$xperl" bin/xperl-install install --publish off \
+        --layout install_base --prefix "$PWD/tmp/io-prefix" \
+        --workdir "$PWD/tmp/io-work" \
+        PerlIO::utf8_strict PerlIO::gzip PerlIO::via::gzip \
+        IO::Async AnyEvent IO::Socket::SSL Net::SSLeay
+
+Use C<--agent codex> or another explicitly selected repair command when
+iterative repairs are wanted. Without one, this is a build/test baseline.
+Use the existing response/handoff protocol and C<--resume> for missing
+dependencies and human decisions. A passing install does not trigger an agent
+or establish async-layer integration. Add the latter as a scoped follow-up.
+
+=cut
