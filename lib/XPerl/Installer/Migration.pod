@@ -4,7 +4,7 @@ XPerl::Installer::Migration - Feature checks and migration guidance for repairs
 
 =head1 USING THIS GUIDE
 
-Guide revision: 4. The installer retains a copy and its SHA-256 digest with
+Guide revision: 5. The installer retains a copy and its SHA-256 digest with
 each repair request, including requests sent to custom commands without a
 ports registry. Read the failure log, this guide, applicable registry recipes
 and the installed interpreter's documentation before changing the source.
@@ -177,6 +177,29 @@ protocol. Do not reinterpret a TLS object as a qualified PerlIO layer or
 bypass pending plaintext/read-ahead during takeover. Exercise both read and
 write readiness dependencies. Keep compression finalization, TLS close_notify,
 socket shutdown and descriptor close as distinct operations.
+
+Check C<XPerl::Async::IO-E<gt>can('open')>, C<can('sysopen')>, C<can('seek')>
+and C<can('tell')> before migrating layered regular-file IO. These operations
+return tasks. Open returns a real Perl handle with a native worker transport
+below the buffering and encoding layers. Do not adopt an ordinary file
+descriptor or replace a stream-readiness wait with a disk-readiness wait.
+File IO and physical close run on native workers. Codec callbacks run on
+the owning interpreter. Each live file has a dedicated worker and pipe.
+
+Keep file seek cookies from C<tell> intact when codecs or newline translation
+apply. End-relative seeks prepare fresh size metadata on a worker before
+committing the layered seek. Cancellation must not cause a replacement seek
+to reuse an earlier metadata result or a replacement close to close a
+recycled descriptor. Duplicating these handles, cloning them into another
+interpreter and bypassing their layers with raw descriptor IO are unsupported.
+
+Native layers supporting position operations must independently advertise
+C<PERLIO_NBIO_POSITION>. Data-read support does not certify Tell or Seek.
+Audit input-buffer flushing, unread callbacks and any codec callbacks they
+invoke for blocking behavior and closure during callbacks. Use
+C<PerlIO_nbio_seek> and C<PerlIO_nbio_tell> for the lifetime guard and explicit
+wait results. A relative seek returning WAIT must defer its offset change
+or retain a request state so retrying does not apply the offset twice.
 
 =head2 Example: concurrent IO through encoding and newline layers
 
