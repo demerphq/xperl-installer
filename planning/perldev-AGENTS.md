@@ -34,6 +34,14 @@ Use the uninstalled `xperl/./perl` only while developing or testing a core
 fix. Rebuild and reinstall that fix into Perlbrew before resuming the normal
 installer run.
 
+Perlbrew installs with `xperl` names are disposable test installs. After a
+core change, rebuild them from scratch rather than preserving their site
+libraries, and reinstall modules through the installer. This works because
+every port patch is kept in `xperl-cpan-ports`, so commit registry changes
+before discarding an install. A distribution with no patch there needed none
+for the builds tested so far. That can change as XPerl changes, and a fresh
+rebuild is how we find out.
+
 On hosts without Perlbrew, use an equivalent installed XPerl in a dedicated
 prefix and document the difference. Do not substitute system Perl for XPerl.
 Keep platform-specific results separate in receipts and reports.
