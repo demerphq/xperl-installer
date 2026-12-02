@@ -4,7 +4,7 @@ XPerl::Installer::Migration - Feature checks and migration guidance for repairs
 
 =head1 USING THIS GUIDE
 
-Guide revision: 5. The installer retains a copy and its SHA-256 digest with
+Guide revision: 6. The installer retains a copy and its SHA-256 digest with
 each repair request, including requests sent to custom commands without a
 ports registry. Read the failure log, this guide, applicable registry recipes
 and the installed interpreter's documentation before changing the source.
@@ -156,9 +156,9 @@ native writes even when a scheduler subsequently cancels the wait.
 
 When C<XPerl::Async::IO-E<gt>can('close_now')> is available, C<close> returns
 a graceful-close task and C<close_now> supplies immediate cleanup. Earlier
-prototypes used synchronous C<close>. C<close_async> remains the graceful
-operation across these prototypes; do not infer its behavior from the name
-C<close> alone. Graceful close drains and finalizes first, and its final
+prototypes used synchronous C<close>. Do not infer the contract from the name
+C<close> alone, and do not rely on the removed prototype name C<close_async>.
+Graceful close drains and finalizes first, and its final
 descriptor close on sockets and pipes is synchronous. It rejects enabled nonzero
 C<SO_LINGER> rather than waiting inside that final close or changing options.
 Descriptor aliases must preserve mode and policy while an operation is pending.
@@ -221,7 +221,7 @@ the encoding layers perform all conversion.
     my $main = async sub () {
         my $send = (async sub () {
             await XPerl::Async::IO->write_all($writer, $text, 5);
-            await XPerl::Async::IO->close_async($writer, 5);
+            await XPerl::Async::IO->close($writer, 5);
         })->();
 
         my $received = '';
@@ -229,7 +229,7 @@ the encoding layers perform all conversion.
             $received .= $part;
         }
         await $send;
-        await XPerl::Async::IO->close_async($reader, 5);
+        await XPerl::Async::IO->close($reader, 5);
         return $received;
     };
 
@@ -238,7 +238,7 @@ the encoding layers perform all conversion.
     say 'round trip OK';
 
 All input units are complete in this example. For a stateful transform,
-C<close_async> additionally runs its final-input policy before closing.
+C<close> additionally runs its final-input policy before closing.
 A failed operation needs explicit error handling and ownership cleanup in
 production code. Never retry a failed write by blindly sending its entire
 original input again.
