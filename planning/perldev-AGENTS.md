@@ -60,14 +60,18 @@ Work on a named branch. Coordinate ownership of shared files before editing
 so parallel work does not overwrite another person's changes. In this
 collaboration, Yves owns Task::Kensho and its dependencies.
 
-Use `git-compose-commit` to compose commits. Write a concrete subject of at
-most 72 columns. Start the body with why the change is needed. The reviewer
-has the diff, so supply the context and reasoning it cannot show rather than
-narrating the edits. Leave routine validation results and test counts out of
-commit messages. If that command is unavailable, ask Yves for it rather than
-silently switching to `git commit -m`. Do not commit generated build
-products, caches, or credentials. Verify the intended remote branch before
-pushing.
+Use `git-compose-commit` to compose commits. If that command is unavailable,
+ask Yves for it rather than silently switching to `git commit -m`.
+
+Write a concrete subject of at most 72 columns. Start the body with why the
+change is needed. The reviewer has the diff, so supply the context and
+reasoning it cannot show rather than narrating the edits. Leave routine
+validation results and test counts out of commit messages. The writing
+skills in `perl_core_skillz/writing_agents/` describe the style in detail,
+and the bootstrap guide installs them for Codex and Claude.
+
+Do not commit generated build products, caches, or credentials. Verify the
+intended remote branch before pushing.
 
 ## Agent handoffs
 

@@ -41,4 +41,5 @@ releases with evidence through the structured triage response. Never remove
 legitimate platform guards or weaken tests to produce a passing result.
 
 For changes in the perldev workspace, also follow the workspace `AGENTS.md`
-and `style_rules/` guidance. Use `git-compose-commit` for commits.
+and the writing skills in `perl_core_skillz/writing_agents/`. Use
+`git-compose-commit` for commits.

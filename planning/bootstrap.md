@@ -19,6 +19,11 @@ cp xperl-installer/planning/perldev-AGENTS.md AGENTS.md
 printf '# Workspace instructions\n\n@AGENTS.md\n' > CLAUDE.md
 mkdir -p xperl/.claude && ln -s ../.agents/skills xperl/.claude/skills
 echo /.claude/skills >> xperl/.git/info/exclude
+mkdir -p ~/.claude/skills ~/.codex/skills
+for s in "$PWD"/perl_core_skillz/writing_agents/skills/*/; do
+    ln -sfn "$s" ~/.claude/skills/"$(basename "$s")"
+    ln -sfn "$s" ~/.codex/skills/"$(basename "$s")"
+done
 mkdir -p tmp .ccache
 export CCACHE_DIR="$PWD/.ccache"
 ```
