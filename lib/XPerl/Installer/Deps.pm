@@ -44,7 +44,20 @@ sub reset_request ($self) {
     return;
 }
 
+# A module that an installed copy already satisfies, perhaps the one
+# bundled with XPerl, is reported as up to date, as cpanm does.
 sub install ($self, $module) {
+    $self->{needed}->add_string_requirement($module, '0');
+    if ($self->_satisfied($module)) {
+        my ($site, $arch) = $self->{builder}->library_dirs;
+        my $version = _installed_version($module, [$site, $arch, @INC]);
+        return {
+            module => $module,
+            status => 'up_to_date',
+            (defined $version ? (installed_version => "$version") : ()),
+            receipts => [],
+        };
+    }
     $self->_install($module, '0');
     return {
         module => $module,

@@ -322,6 +322,13 @@ share are built once, and a failure does not stop the other modules. The
 output adds a `modules` list with each requested module's status, release,
 receipt and reason, and the command exits non-zero if any of them failed.
 
+A module that an installed copy already satisfies is not built again, as
+with cpanm. That copy may be the one bundled with XPerl, so asking for a
+CPAN release older than the bundled module never downgrades it. Its status
+is `up_to_date` rather than `installed`, with the version found in
+`installed_version`. A resumed session still reports the modules it
+installed in an earlier pass as `installed`.
+
 The scheduler prioritizes targets in their input order. Their prerequisites
 inherit that priority, including dependencies discovered during configuration.
 Dependency readiness and worker availability still control when work can

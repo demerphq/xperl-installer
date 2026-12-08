@@ -388,27 +388,54 @@ dispatch ($action) {
                 last unless $action_shell && $pass == 1 && @actions;
                 open_action_shell(\@actions, $install_builder->{workdir});
             }
+            # A request with no node needed no build: an installed copy,
+            # perhaps the one bundled with XPerl, already satisfies it. Say
+            # so, as cpanm does, rather than reporting an install. A resumed
+            # session finds its own earlier installs that way too, so the
+            # receipts in its work directory still count as installs.
+            my ($site, $arch) = $install_builder->library_dirs;
+            my %session_receipt;
+            for my $file (glob File::Spec->catfile(
+                    $install_builder->{workdir}, 'release-*', 'receipt.json')) {
+                my $receipt = eval {
+                    open my $in, '<', $file or die;
+                    JSON::PP->new->decode(do { local $/; <$in> });
+                } or next;
+                $session_receipt{$receipt->{module}} = $file
+                    if ($receipt->{status} // '') eq 'installed'
+                        && defined $receipt->{module};
+            }
             my @outcomes;
             for my $request (@{$result->{requests}}) {
                 my $node = defined $request->{node}
                     ? $parallel->node($request->{node}) : undef;
                 my $reason = $request->{error} // ($node ? $node->{reason} : undef);
+                my $earlier = !$request->{error} && !$node
+                    ? $session_receipt{$request->{module}} : undef;
+                my $current = !$request->{error} && !$node && !defined $earlier;
+                my $version = $current
+                    ? XPerl::Installer::Deps::_installed_version(
+                          $request->{module}, [$site, $arch, @INC])
+                    : undef;
                 push @outcomes, {
                     module => $request->{module},
                     (defined $request->{cpan_path}
                         ? (cpan_path => $request->{cpan_path}) : ()),
-                    status => !$request->{error}
-                        && (!$node || $node->{state} eq 'installed')
+                    status => $current ? 'up_to_date'
+                        : defined $earlier ? 'installed'
+                        : !$request->{error} && $node->{state} eq 'installed'
                         ? 'installed' : 'failed',
+                    (defined $version ? (installed_version => "$version") : ()),
                     ($node ? (release => $node->{path},
                               ($node->{receipt} ? (receipt => $node->{receipt}) : ()))
-                           : ()),
+                           : defined $earlier ? (receipt => $earlier) : ()),
                     (defined $reason ? (reason => $reason) : ()),
                 };
             }
             my $status = $result->{stopped} ? 'stopped'
-                : (grep { $_->{status} ne 'installed' } @outcomes)
-                ? 'failed' : 'installed';
+                : (grep { $_->{status} eq 'failed' } @outcomes) ? 'failed'
+                : (grep { $_->{status} eq 'installed' } @outcomes) ? 'installed'
+                : 'up_to_date';
             print JSON::PP->new->canonical->pretty->encode({
                 (@outcomes == 1
                     ? (module => $outcomes[0]{module},
@@ -419,7 +446,7 @@ dispatch ($action) {
                 user_actions => [map { { cpan_path => $_->{cpan_path},
                                          %{$_->{user_action}} } }
                                  grep { $_->{user_action} } @{$result->{nodes}}],
-                ($status ne 'installed'
+                ($status eq 'failed' || $status eq 'stopped'
                     ? (resume => { workdir => $install_builder->{workdir},
                                    command => 'xperl-install install --resume --workdir '
                                        . $install_builder->{workdir} }) : ()),
@@ -429,7 +456,7 @@ dispatch ($action) {
                 nodes => $result->{nodes},
                 %{$install_builder->finish_publication},
             });
-            exit($status eq 'installed' ? 0 : $status eq 'stopped' ? 2 : 1);
+            exit($status eq 'failed' ? 1 : $status eq 'stopped' ? 2 : 0);
         }
         my $deps = XPerl::Installer::Deps->new(
             fetcher => fetcher(), builder => $install_builder);

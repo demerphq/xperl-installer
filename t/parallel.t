@@ -272,7 +272,7 @@ for my $jobs (1, 2) {
         'Example::DynamicVersion' or die $!;
     my $output = do { local $/; <$pipe> };
     ok(close $pipe, "job count $jobs accepts an installed dynamic version");
-    is(JSON::PP->new->decode($output)->{status}, 'installed',
+    is(JSON::PP->new->decode($output)->{status}, 'up_to_date',
        "job count $jobs skips the already installed module");
 
     open my $dependent, '-|', $^X, $script, 'install', '--mirror', $mirror,
@@ -281,7 +281,10 @@ for my $jobs (1, 2) {
         'Example::UsesDynamicVersion' or die $!;
     my $dependent_output = do { local $/; <$dependent> };
     ok(close $dependent, "job count $jobs accepts the runtime version");
-    is(JSON::PP->new->decode($dependent_output)->{status}, 'installed',
+    # Both job counts share the prefix, so the first pass installs the
+    # dependent and the second finds it already there.
+    is(JSON::PP->new->decode($dependent_output)->{status},
+       $jobs == 1 ? 'installed' : 'up_to_date',
        "job count $jobs installs the dependent");
 }
 
